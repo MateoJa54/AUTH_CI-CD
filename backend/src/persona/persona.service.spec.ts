@@ -34,14 +34,12 @@ const dtoEjemplo: CreatePersonaDto = {
   telefono: '0991234567',
 };
 
-// Simula el error que lanza PostgreSQL (23505 = único, 23503 = clave foránea).
 function errorPostgres(code: string) {
   return new QueryFailedError('SQL', [], Object.assign(new Error('pg'), { code }));
 }
 
 describe('PersonaService', () => {
   let service: PersonaService;
-  // Repositorio simulado: solo los métodos que PersonaService usa realmente.
   let repo: {
     create: jest.Mock<Fn>;
     save: jest.Mock<Fn>;
@@ -51,7 +49,6 @@ describe('PersonaService', () => {
     delete: jest.Mock<Fn>;
   };
 
-  // Mocks nuevos antes de cada caso: ninguna prueba contamina a otra.
   beforeEach(async () => {
     repo = {
       create: jest.fn<Fn>(),
@@ -72,7 +69,6 @@ describe('PersonaService', () => {
     service = module.get(PersonaService);
   });
 
-  // ---------------------------------------------------------------- create
   it('C01: crea y guarda una persona', async () => {
     // ARRANGE
     repo.create.mockReturnValue(personaEjemplo);
@@ -100,7 +96,7 @@ describe('PersonaService', () => {
     expect(repo.save).toHaveBeenCalledTimes(1);
   });
 
-  // --------------------------------------------------------------- findAll
+
   it('C03: lista las personas existentes', async () => {
     // ARRANGE
     repo.find.mockResolvedValue([personaEjemplo]);
