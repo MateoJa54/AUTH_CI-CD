@@ -1,3 +1,4 @@
+import { jest, describe, beforeEach, it, expect } from '@jest/globals';
 import {
   BadRequestException,
   ConflictException,
@@ -6,12 +7,16 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
+import { CreatePersonaDto } from './dto/create-persona.dto';
 import { Persona } from './entities/persona.entity';
 import { PersonaService } from './persona.service';
 
-const ID = '3f6c2b9e-8a1d-4c7e-9b2a-1d5e6f7a8b9c';
+// Función genérica para que los mocks acepten cualquier valor en mockResolvedValue.
+type Fn = (...args: any[]) => any;
 
-const personaDePrueba: Persona = {
+const ID = '550e8400-e29b-41d4-a716-446655440000';
+
+const personaEjemplo: Persona = {
   id_persona: ID,
   nombres: 'Ana',
   apellidos: 'Perez',
@@ -21,23 +26,42 @@ const personaDePrueba: Persona = {
   estado: true,
 };
 
+const dtoEjemplo: CreatePersonaDto = {
+  nombres: 'Ana',
+  apellidos: 'Perez',
+  identificacion: 'PRUEBA-001',
+  correo: 'ana.prueba@example.com',
+  telefono: '0991234567',
+};
+
+// Simula el error que lanza PostgreSQL (23505 = único, 23503 = clave foránea).
 function errorPostgres(code: string) {
-  return new QueryFailedError('INSERT ...', [], Object.assign(new Error(), { code }));
+  return new QueryFailedError('SQL', [], Object.assign(new Error('pg'), { code }));
 }
 
 describe('PersonaService', () => {
   let service: PersonaService;
-  const repo = {
-    create: jest.fn((dto: Partial<Persona>) => dto),
-    save: jest.fn(),
-    find: jest.fn(),
-    findOneBy: jest.fn(),
-    update: jest.fn(),
-    delete: jest.fn(),
+  // Repositorio simulado: solo los métodos que PersonaService usa realmente.
+  let repo: {
+    create: jest.Mock<Fn>;
+    save: jest.Mock<Fn>;
+    find: jest.Mock<Fn>;
+    findOneBy: jest.Mock<Fn>;
+    update: jest.Mock<Fn>;
+    delete: jest.Mock<Fn>;
   };
 
+  // Mocks nuevos antes de cada caso: ninguna prueba contamina a otra.
   beforeEach(async () => {
-    jest.clearAllMocks();
+    repo = {
+      create: jest.fn<Fn>(),
+      save: jest.fn<Fn>(),
+      find: jest.fn<Fn>(),
+      findOneBy: jest.fn<Fn>(),
+      update: jest.fn<Fn>(),
+      delete: jest.fn<Fn>(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PersonaService,
@@ -48,47 +72,189 @@ describe('PersonaService', () => {
     service = module.get(PersonaService);
   });
 
-  it('crea una persona', async () => {
-    repo.save.mockResolvedValue(personaDePrueba);
-    await expect(service.create(personaDePrueba)).resolves.toEqual(personaDePrueba);
+  // ---------------------------------------------------------------- create
+  it('C01: crea y guarda una persona', async () => {
+    // ARRANGE
+    repo.create.mockReturnValue(personaEjemplo);
+    repo.save.mockResolvedValue(personaEjemplo);
+
+    // ACT
+    const resultado = await service.create(dtoEjemplo);
+
+    // ASSERT
+    expect(repo.create).toHaveBeenCalledWith(dtoEjemplo);
+    expect(repo.save).toHaveBeenCalledWith(personaEjemplo);
+    expect(resultado).toEqual(personaEjemplo);
   });
 
-  it('responde 409 si la identificación ya existe', async () => {
+  it('C02: rechaza una identificación duplicada con 409', async () => {
+    // ARRANGE
+    repo.create.mockReturnValue(personaEjemplo);
     repo.save.mockRejectedValue(errorPostgres('23505'));
-    await expect(service.create(personaDePrueba)).rejects.toBeInstanceOf(ConflictException);
+
+    // ACT
+    const accion = service.create(dtoEjemplo);
+
+    // ASSERT
+    await expect(accion).rejects.toThrow(ConflictException);
+    expect(repo.save).toHaveBeenCalledTimes(1);
   });
 
-  it('responde 404 al consultar una persona inexistente', async () => {
+  // --------------------------------------------------------------- findAll
+  it('C03: lista las personas existentes', async () => {
+    // ARRANGE
+    repo.find.mockResolvedValue([personaEjemplo]);
+
+    // ACT
+    const resultado = await service.findAll();
+
+    // ASSERT
+    expect(repo.find).toHaveBeenCalledWith({
+      order: { apellidos: 'ASC', nombres: 'ASC' },
+    });
+    expect(resultado).toEqual([personaEjemplo]);
+  });
+
+  it('C04: devuelve una lista vacía si no hay personas', async () => {
+    // ARRANGE
+    repo.find.mockResolvedValue([]);
+
+    // ACT
+    const resultado = await service.findAll();
+
+    // ASSERT
+    expect(resultado).toEqual([]);
+    expect(repo.find).toHaveBeenCalledTimes(1);
+  });
+
+  // --------------------------------------------------------------- findOne
+  it('C05: devuelve la persona de un UUID existente', async () => {
+    // ARRANGE
+    repo.findOneBy.mockResolvedValue(personaEjemplo);
+
+    // ACT
+    const resultado = await service.findOne(ID);
+
+    // ASSERT
+    expect(repo.findOneBy).toHaveBeenCalledWith({ id_persona: ID });
+    expect(resultado).toEqual(personaEjemplo);
+  });
+
+  it('C06: rechaza un ID que no existe', async () => {
+    // ARRANGE
     repo.findOneBy.mockResolvedValue(null);
-    await expect(service.findOne(ID)).rejects.toBeInstanceOf(NotFoundException);
+
+    // ACT
+    const accion = service.findOne(ID);
+
+    // ASSERT
+    await expect(accion).rejects.toThrow(NotFoundException);
+    expect(repo.findOneBy).toHaveBeenCalledWith({ id_persona: ID });
   });
 
-  it('actualiza y devuelve la persona', async () => {
-    repo.update.mockResolvedValue({ affected: 1 });
-    repo.findOneBy.mockResolvedValue({ ...personaDePrueba, telefono: '0987654321' });
-    await expect(service.update(ID, { telefono: '0987654321' })).resolves.toMatchObject({
+  // ---------------------------------------------------------------- update
+  it('C07: actualiza el teléfono y devuelve la persona', async () => {
+    // ARRANGE
+    const actualizada = Object.assign({}, personaEjemplo, {
       telefono: '0987654321',
     });
-    expect(repo.update).toHaveBeenCalledWith({ id_persona: ID }, { telefono: '0987654321' });
+    repo.update.mockResolvedValue({ affected: 1 });
+    repo.findOneBy.mockResolvedValue(actualizada);
+
+    // ACT
+    const resultado = await service.update(ID, { telefono: '0987654321' });
+
+    // ASSERT
+    expect(repo.update).toHaveBeenCalledWith(
+      { id_persona: ID },
+      { telefono: '0987654321' },
+    );
+    expect(resultado.telefono).toBe('0987654321');
   });
 
-  it('responde 404 al actualizar una persona inexistente', async () => {
+  it('C08: rechaza actualizar una persona inexistente', async () => {
+    // ARRANGE
     repo.update.mockResolvedValue({ affected: 0 });
-    await expect(service.update(ID, { telefono: '1' })).rejects.toBeInstanceOf(NotFoundException);
+
+    // ACT
+    const accion = service.update(ID, { telefono: '0987654321' });
+
+    // ASSERT
+    await expect(accion).rejects.toThrow(NotFoundException);
+    expect(repo.findOneBy).not.toHaveBeenCalled();
   });
 
-  it('responde 400 si el PATCH no trae campos', async () => {
-    await expect(service.update(ID, {})).rejects.toBeInstanceOf(BadRequestException);
-    expect(repo.update).not.toHaveBeenCalled();
+  // ---------------------------------------------------------------- remove
+  it('C09: elimina una persona existente', async () => {
+    // ARRANGE
+    repo.delete.mockResolvedValue({ affected: 1 });
+
+    // ACT
+    const resultado = await service.remove(ID);
+
+    // ASSERT
+    expect(repo.delete).toHaveBeenCalledWith({ id_persona: ID });
+    expect(resultado).toBeUndefined();
   });
 
-  it('responde 404 al eliminar una persona inexistente', async () => {
+  it('C10: rechaza eliminar una persona inexistente', async () => {
+    // ARRANGE
     repo.delete.mockResolvedValue({ affected: 0 });
-    await expect(service.remove(ID)).rejects.toBeInstanceOf(NotFoundException);
+
+    // ACT
+    const accion = service.remove(ID);
+
+    // ASSERT
+    await expect(accion).rejects.toThrow(NotFoundException);
+    expect(repo.delete).toHaveBeenCalledWith({ id_persona: ID });
   });
 
-  it('responde 409 si la persona tiene un usuario asociado', async () => {
-    repo.delete.mockRejectedValue(errorPostgres('23503'));
-    await expect(service.remove(ID)).rejects.toBeInstanceOf(ConflictException);
+  // ----------------------------------------------------------- adicionales
+  // Fuera de los diez casos de la guía: cubren ramas propias de este servicio.
+  describe('pruebas adicionales', () => {
+    it('E01: rechaza un PATCH sin campos con 400', async () => {
+      // ARRANGE (no hace falta configurar el repositorio)
+
+      // ACT
+      const accion = service.update(ID, {});
+
+      // ASSERT
+      await expect(accion).rejects.toThrow(BadRequestException);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('E02: rechaza eliminar una persona con usuario asociado (409)', async () => {
+      // ARRANGE
+      repo.delete.mockRejectedValue(errorPostgres('23503'));
+
+      // ACT
+      const accion = service.remove(ID);
+
+      // ASSERT
+      await expect(accion).rejects.toThrow(ConflictException);
+    });
+
+    it('E03: rechaza actualizar con una identificación duplicada (409)', async () => {
+      // ARRANGE
+      repo.update.mockRejectedValue(errorPostgres('23505'));
+
+      // ACT
+      const accion = service.update(ID, { identificacion: 'PRUEBA-001' });
+
+      // ASSERT
+      await expect(accion).rejects.toThrow(ConflictException);
+    });
+
+    it('E04: propaga los errores que no conoce', async () => {
+      // ARRANGE
+      repo.create.mockReturnValue(personaEjemplo);
+      repo.save.mockRejectedValue(new Error('conexión perdida'));
+
+      // ACT
+      const accion = service.create(dtoEjemplo);
+
+      // ASSERT
+      await expect(accion).rejects.toThrow('conexión perdida');
+    });
   });
 });
