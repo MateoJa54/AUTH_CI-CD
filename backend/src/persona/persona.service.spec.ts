@@ -12,7 +12,7 @@ import { Persona } from './entities/persona.entity';
 import { PersonaService } from './persona.service';
 
 // Función genérica para que los mocks acepten cualquier valor en mockResolvedValue.
-type Fn = (...args: any[]) => any;
+type Fn = (...args: unknown[]) => unknown;
 
 const ID = '550e8400-e29b-41d4-a716-446655440000';
 
