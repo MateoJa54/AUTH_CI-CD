@@ -165,7 +165,7 @@ describe('PersonaService', () => {
       { id_persona: ID },
       { telefono: '0987654321' },
     );
-    expect(resultado.telefono).toBe('0000000000');
+    expect(resultado.telefono).toBe('0987654321');
   });
 
   it('C08: rechaza actualizar una persona inexistente', async () => {
