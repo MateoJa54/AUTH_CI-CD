@@ -1,0 +1,4 @@
+# Jest 30 necesita Node 24.9 o superior para cargar los paquetes ESM de NestJS 12.
+# Esta versión solo aplica dentro de backend/; la global no cambia.
+[tools]
+node = "26.5.0"
