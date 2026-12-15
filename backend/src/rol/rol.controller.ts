@@ -9,13 +9,20 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { CreateRolDto } from './dto/create-rol.dto';
 import { UpdateRolDto } from './dto/update-rol.dto';
 import { RolService } from './rol.service';
 
 // Rutas HTTP de /rol. Solo recibe la petición y delega en el servicio.
+// Requiere JWT válido y rol ADMINISTRADOR en todas las rutas.
 @Controller('rol')
+@UseGuards(AuthGuard('jwt'), RolesGuard)
+@Roles('ADMINISTRADOR')
 export class RolController {
   constructor(private readonly rolService: RolService) {}
 
