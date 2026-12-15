@@ -22,7 +22,12 @@ const config: Config = {
     'src/**/*.(t|j)s',
     'libs/**/*.(t|j)s',
     'apps/**/*.(t|j)s',
+    '!src/**/*.spec.ts',
   ],
+  // Umbral mínimo: 90 % de sentencias y líneas. Solo se aplica cuando se ejecuta con --coverage.
+  coverageThreshold: {
+    global: { statements: 90, lines: 90 },
+  },
   coverageDirectory: './coverage',
   testEnvironment: 'node',
 };
